@@ -1,8 +1,11 @@
 import os
 import re
 from datetime import datetime
+from typing import List, Optional, Any
+
 import requests
-from crewai.tools import tool
+from pydantic import BaseModel, Field
+from crewai.tools import BaseTool
 
 url_timetable = "http://open.neis.go.kr/hub/hisTimetable"
 URL_SCHOOL_INFO = "http://open.neis.go.kr/hub/schoolInfo"
@@ -245,21 +248,49 @@ def get_school_timetable(school_name, from_date, to_date, grade=[1, 2, 3], targe
     return result_value
 
 
-# CrewAI tool entry expected by tasks.yaml
-@tool('query_schedule_tool')
-def query_schedule_tool(school_name: str, from_date: str, to_date: str, grade: list | None = None, target_org: str | None = None):
-        """Query school schedules via NEIS API for a given school and date range.
+class QueryScheduleSchema(BaseModel):
+    """Input schema for QueryKoreanSchoolTool."""
 
-        Args:
-            school_name: Name of the school (e.g., "가평초등학교")
-            from_date: Start date in YYYYMMDD
-            to_date: End date in YYYYMMDD
-         grade: Optional list of grade numbers (1-6) to filter events. If omitted, defaults by inferred level:
-             - 초등학교: [1,2,3,4,5,6]
-             - 중학교/고등학교: [1,2,3]
-            target_org: Optional education office name to filter (e.g., "경기도교육청"); if None, no filter
+    school_name: str = Field(..., description="학교명 (예: 가평초등학교)")
+    from_date: str = Field(
+        ...,
+        description="시작일. 다양한 형식을 허용(YYYYMMDD, YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD, 'YYYY년 M월 D일', 날짜+시간 등)",
+    )
+    to_date: str = Field(
+        ...,
+        description="종료일. 다양한 형식을 허용(YYYYMMDD, YYYY-MM-DD, YYYY/MM/DD, YYYY.MM.DD, 'YYYY년 M월 D일', 날짜+시간 등)",
+    )
+    grade: Optional[List[int]] = Field(
+        default=None,
+        description="선택: 학년 필터(1~6). 미지정 시 학교급 추론에 따라 기본값 적용(초등:1~6, 중/고:1~3)",
+    )
+    target_org: Optional[str] = Field(
+        default=None,
+        description="선택: 교육청명 필터(예: 경기도교육청). None이면 필터 없음",
+    )
 
-        Returns: list of schedule dicts with keys: school_name, event_date, event_name, event_type, event_content, grade
+
+class QueryKoreanSchoolTool(BaseTool):
+    """CrewAI custom tool for querying Korean school schedules via NEIS."""
+
+    name: str = "query_schedule_tool"
+    description: str = (
+        "NEIS API를 통해 특정 학교의 일정(학사일정)을 조회합니다. 입력 날짜는 다양한 형식을 허용하며 내부에서 YYYYMMDD로 정규화합니다."
+    )
+    args_schema: Any = QueryScheduleSchema
+
+    def _run(
+        self,
+        school_name: str,
+        from_date: str,
+        to_date: str,
+        grade: Optional[List[int]] = None,
+        target_org: Optional[str] = None,
+    ) -> Any:
+        """Run the tool. Returns list[dict] or an error dict.
+
+        Each schedule item dict includes: school_name, event_date(YYYYMMDD), event_name,
+        event_type, event_content, grade.
         """
         # Determine default grades if not provided, based on school level inferred from name
         if grade is None:
@@ -271,7 +302,8 @@ def query_schedule_tool(school_name: str, from_date: str, to_date: str, grade: l
                 grades = [1, 2, 3]
         else:
             grades = grade
-        # Normalize dates to YYYYMMDD to be tolerant of various user inputs
+
+        # Normalize dates
         try:
             from_norm = _to_yyyymmdd(from_date)
             to_norm = _to_yyyymmdd(to_date)
@@ -279,6 +311,10 @@ def query_schedule_tool(school_name: str, from_date: str, to_date: str, grade: l
             return {"valid": False, "message": f"날짜 형식 오류: {e}", "schedules": []}
 
         return get_school_timetable(school_name, from_norm, to_norm, grade=grades, target_org=target_org)
+
+
+# Backward/Convenience export: instantiate the tool so external code can import and use directly
+query_schedule_tool = QueryKoreanSchoolTool()
 
 # timetable_info = get_school_timetable("은빛초등학교", '20251001', '20251030', grade=[1,2,3], target_org="경기도교육청")
 # print(timetable_info)
