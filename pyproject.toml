@@ -1,12 +1,25 @@
+[build-system]
+requires = ["setuptools>=68", "wheel", "build"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "query_korean_school_tool"
+name = "query-korean-school-tool"
 version = "0.1.0"
-description = "Power up your crews with query_korean_school_tool"
+description = "CrewAI tool to query Korean NEIS school schedules"
 readme = "README.md"
-requires-python = ">=3.10,<3.14"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{ name = "Your Name" }]
 dependencies = [
-    "crewai[tools]>=0.203.1"
+  "crewai>=0.54.0",
+  "pydantic>=2.4",
+  "requests>=2.31",
 ]
 
-[tool.crewai]
-type = "tool"
+[project.urls]
+Homepage = "https://github.com/your/repo"
+Issues = "https://github.com/your/repo/issues"
+
+# (선택) AMP가 entry points 기반 자동탐지를 지원한다면 사용
+[project.entry-points."crewai.tools"]
+query_schedule_tool = "query_korean_school_tool.tool:QueryKoreanSchoolTool"

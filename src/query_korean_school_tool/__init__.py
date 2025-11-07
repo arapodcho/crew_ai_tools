@@ -1,3 +1,3 @@
-from .tool import QueryKoreanSchoolTool
+from .tool import QueryKoreanSchoolTool, query_schedule_tool
 
-__all__ = ["QueryKoreanSchoolTool"]
+__all__ = ["QueryKoreanSchoolTool", "query_schedule_tool"]
